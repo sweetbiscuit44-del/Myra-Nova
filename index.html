@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MYRA - The Intelligent Neon Circle</title>
+    <!-- Load Tailwind CSS for utility classes -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Neon Glow for MYRA */
+        .neon-glow {
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.6),
+                        0 0 20px rgba(0, 255, 255, 0.6),
+                        0 0 40px rgba(0, 255, 255, 0.4);
+            transition: all 0.2s ease-out; /* Standard transition for smooth changes */
+        }
+
+        /* Bubble/Interaction State */
+        .bubbling {
+            /* Deform slightly for a squishy bubble effect */
+            transform: scale(1.2) rotate(3deg) !important; 
+            border-radius: 55% 45% 48% 52% / 60% 40% 60% 40% !important; 
+            /* Brighter, more active glow */
+            box-shadow: 0 0 15px #ff00ff, 0 0 30px #ff00ff, 0 0 60px #ff00ff, 
+                        0 0 80px rgba(0, 255, 255, 0.8) !important;
+            filter: brightness(1.2);
+            z-index: 10;
+        }
+
+        /* Movement Transition for Position */
+        #myra-container {
+            transition: transform 0.5s cubic-bezier(0.17, 0.84, 0.44, 1), 
+                        opacity 0.5s ease-in-out; 
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%); /* Initial centering */
+            cursor: pointer;
+        }
+
+        #myra-text {
+            transition: opacity 0.3s ease-in-out;
+            pointer-events: none; /* Allows clicks to pass through text */
+        }
+    </style>
+</head>
+<body class="bg-white min-h-screen flex items-center justify-center p-4 overflow-hidden font-mono">
+
+    <!-- Game Container / Viewport -->
+    <div id="game-viewport" class="relative w-full h-full max-w-4xl max-h-[80vh]">
+        
+        <!-- MYRA Container - Handles all position and movement -->
+        <div id="myra-container">
+            
+            <!-- The Circle / Bubble Entity -->
+            <div id="myra-circle" 
+                 class="w-28 h-28 bg-transparent border-4 border-cyan-400 rounded-full neon-glow flex items-center justify-center relative shadow-xl">
+                
+                <!-- Inner text for the "sense" feedback -->
+                <div id="myra-text" 
+                     class="text-sm font-bold text-gray-800 opacity-0 absolute text-center w-max">
+                     <!-- Text content is set by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Message Box for instruction/feedback, hidden by default -->
+        <div id="message-box" class="absolute top-4 left-1/2 -translate-x-1/2 p-3 bg-gray-100/90 backdrop-blur-sm rounded-lg shadow-2xl text-center text-sm text-gray-700 transition-opacity duration-500 opacity-0 pointer-events-none">
+            <p>MYRA is awake. Touch her to see her react!</p>
+        </div>
+
+    </div>
+
+    <script>
+        const myraContainer = document.getElementById('myra-container');
+        const myraCircle = document.getElementById('myra-circle');
+        const myraText = document.getElementById('myra-text');
+        const messageBox = document.getElementById('message-box');
+        const viewport = document.getElementById('game-viewport');
+        const MYRA_SIZE = 112; // 28 * 4 (from w-28)
+        
+        // State
+        let isReacting = false;
+        let animationTimeout;
+        const reactionPhrases = ["A touch!", "Ouch!", "Hello?", "You woke me!", "I feel that.", "Sense engaged."];
+        
+        // Initial setup for responsiveness
+        function centerMyra() {
+            // Recalculates the center position based on the viewport size
+            const viewportRect = viewport.getBoundingClientRect();
+            myraContainer.style.left = `${viewportRect.width / 2}px`;
+            myraContainer.style.top = `${viewportRect.height / 2}px`;
+        }
+        
+        // Initial centering and on resize
+        window.addEventListener('load', centerMyra);
+        window.addEventListener('resize', centerMyra);
+
+        // Show welcome message
+        function showMessage(text) {
+            messageBox.textContent = text;
+            messageBox.style.opacity = '1';
+            clearTimeout(messageBox.hideTimer);
+            messageBox.hideTimer = setTimeout(() => {
+                messageBox.style.opacity = '0';
+            }, 3000);
+        }
+
+        // Handle the interaction (click or touch)
+        function handleInteraction(event) {
+            // Prevent reacting multiple times quickly
+            if (isReacting) return;
+            isReacting = true;
+            clearTimeout(animationTimeout);
+
+            // Determine the click position relative to the viewport
+            let clientX, clientY;
+            if (event.touches) {
+                // For touch events
+                clientX = event.touches[0].clientX;
+                clientY = event.touches[0].clientY;
+            } else {
+                // For mouse events
+                clientX = event.clientX;
+                clientY = event.clientY;
+            }
+
+            // Get viewport boundaries and center
+            const viewportRect = viewport.getBoundingClientRect();
+            const viewportCenterX = viewportRect.left + viewportRect.width / 2;
+            const viewportCenterY = viewportRect.top + viewportRect.height / 2;
+
+            // Calculate direction vector from center to click point
+            const dx = clientX - viewportCenterX;
+            const dy = clientY - viewportCenterY;
+            
+            // Normalize direction and set reaction distance (e.g., 50px)
+            const magnitude = Math.sqrt(dx * dx + dy * dy);
+            const reactionDistance = 80; // How far to push her away
+            
+            // If clicked exactly in the center, choose a random direction
+            const normalizedDx = magnitude > 5 ? dx / magnitude : Math.random() * 2 - 1;
+            const normalizedDy = magnitude > 5 ? dy / magnitude : Math.random() * 2 - 1;
+
+            // Target coordinates for temporary movement (pushed *away* from the touch/center line)
+            // We push her slightly in the direction opposite to the touch location, simulating avoidance/recoil
+            const targetX = -normalizedDx * reactionDistance;
+            const targetY = -normalizedDy * reactionDistance;
+
+            // 1. Bubble and Text Reaction (Simulating "Sense")
+            myraCircle.classList.add('bubbling');
+            const randomPhrase = reactionPhrases[Math.floor(Math.random() * reactionPhrases.length)];
+            myraText.textContent = randomPhrase;
+            myraText.style.opacity = '1';
+
+            // 2. Initial Movement (Recoil)
+            // We use transform: translate to apply the offset relative to the original center
+            myraContainer.style.transform = `translate(calc(-50% + ${targetX}px), calc(-50% + ${targetY}px))`;
+
+            // 3. Return to Center (Simulated Calm/Default State)
+            // After 500ms, start the transition back to the center (0,0 offset)
+            animationTimeout = setTimeout(() => {
+                // Smoothly transition back to the center position (0 offset)
+                myraContainer.style.transform = `translate(-50%, -50%)`;
+                
+                // Stop bubbling and hide text
+                myraCircle.classList.remove('bubbling');
+                myraText.style.opacity = '0';
+                
+                // Allow new interaction after the full animation cycle (0.5s move + 0.5s return)
+                setTimeout(() => {
+                    isReacting = false;
+                }, 500);
+                
+            }, 500);
+            
+            // Prevent default touch behavior (like scrolling)
+            if (event.cancelable) event.preventDefault();
+        }
+
+        // Attach event listeners
+        myraContainer.addEventListener('mousedown', (e) => {
+            // Only handle left click
+            if (e.button === 0) {
+                handleInteraction(e);
+            }
+        });
+        myraContainer.addEventListener('touchstart', handleInteraction, { passive: false });
+        
+        // Show initial hint
+        window.addEventListener('load', () => {
+            showMessage("I am MYRA. Touch me to see my sense.");
+        });
+
+    </script>
+</body>
+</html>
